@@ -1,0 +1,96 @@
+blueprint:
+  name: Schneider Wiser – 2 knapper med One Touch
+  description: >-
+    Zigbee2MQTT blueprint til en Schneider Wiser 2-knaps kontakt.
+    Hver knap kan aktiveres separat. Kort tryk toggler den valgte lampe,
+    og langt tryk starter dæmpning. Slip stopper dæmpningen.
+    Forudsætter at Zigbee2MQTT publicerer handlinger på en MQTT action-topic,
+    og at lampen understøtter brightness_move via Zigbee2MQTT.
+  domain: automation
+  input:
+    action_topic:
+      name: MQTT action-topic for Wiser
+      description: Typisk zigbee2mqtt/DIT_WISER_NAVN/action
+      selector:
+        text:
+          multiple: false
+    bottom_enabled:
+      name: Aktivér nederste knap
+      default: true
+      selector:
+        boolean:
+    bottom_light:
+      name: Lampe til nederste knap
+      selector:
+        entity:
+          domain: light
+    bottom_command_topic:
+      name: Zigbee2MQTT set-topic for nederste lampen
+      description: Typisk zigbee2mqtt/LAMPENAVN/set
+      selector:
+        text:
+          multiple: false
+    top_enabled:
+      name: Aktivér øverste knap
+      default: true
+      selector:
+        boolean:
+    top_light:
+      name: Lampe til øverste knap
+      selector:
+        entity:
+          domain: light
+    top_command_topic:
+      name: Zigbee2MQTT set-topic for øverste lampen
+      description: Typisk zigbee2mqtt/LAMPENAVN/set
+      selector:
+        text:
+          multiple: false
+    turn_on_brightness:
+      name: Lysstyrke ved tænding
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    dimming_speed:
+      name: Dæmpningshastighed
+      description: Højere tal giver hurtigere dæmpning. Bruges som brightness_move-rate.
+      default: 40
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          mode: slider
+
+mode: restart
+
+variables:
+  bottom_enabled: !input bottom_enabled
+  top_enabled: !input top_enabled
+  bottom_light: !input bottom_light
+  top_light: !input top_light
+  turn_on_brightness: !input turn_on_brightness
+  dimming_speed: !input dimming_speed
+
+trigger:
+  - platform: mqtt
+    topic: !input action_topic
+    payload: on_bottom
+    id: bottom_on
+  - platform: mqtt
+    topic: !input action_topic
+    payload: off_bottom
+    id: bottom_off
+  - platform: mqtt
+    topic: !input action_topic
+    payload: brightness_move_down_bottom
+    id: bottom_dim_down
+  - platform: mqtt
+    topic: !input action_topic
+    payload: brightness_move_up_bottom
+    id: bottom_dim_up
