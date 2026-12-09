@@ -80,7 +80,7 @@ variables:
   dimming_step: !input dimming_step
   dimming_interval: !input dimming_interval
 
-triggers:
+trigger:
   - trigger: device
     domain: mqtt
     device_id: !input wiser_device
