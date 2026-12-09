@@ -1,0 +1,306 @@
+blueprint:
+  name: Wiser 2-knaps – One Touch og flydende Zigbee2MQTT-dæmpning
+  description: >
+    Styr to separate Zigbee2MQTT-lys med en Schneider Wiser 2-knaps-enhed.
+    Vælg individuelt, om venstre og højre knap skal bruge One Touch.
+    Med One Touch skifter et kort tryk lampen ud fra dens aktuelle status:
+    tændt slukkes, slukket tændes. Langt tryk dæmper stadig flydende op eller
+    ned, og slip stopper dæmpningen.
+    Bemærk: Wiser-enhedens bottom-actions er knyttet til venstre knap og
+    top-actions til højre knap i denne blueprint. Zigbee2MQTT-enhedens navn
+    i Home Assistant skal svare til dens friendly_name i Zigbee2MQTT.
+  domain: automation
+
+  input:
+    wiser_device:
+      name: Wiser-enhed
+      description: Vælg Schneider Wiser 2-knaps-enheden.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    left_light_device:
+      name: Venstre knap – lampe
+      description: Vælg Zigbee2MQTT-enheden, som venstre knap skal styre.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    right_light_device:
+      name: Højre knap – lampe
+      description: Vælg Zigbee2MQTT-enheden, som højre knap skal styre.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    left_one_touch:
+      name: One Touch på venstre knap
+      description: Kort tryk skifter lampen mellem tændt og slukket ud fra lampens aktuelle status.
+      default: true
+      selector:
+        boolean:
+
+    right_one_touch:
+      name: One Touch på højre knap
+      description: Kort tryk skifter lampen mellem tændt og slukket ud fra lampens aktuelle status.
+      default: true
+      selector:
+        boolean:
+
+    turn_on_brightness:
+      name: Lysstyrke ved tænding
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+
+    dimming_speed:
+      name: Dæmpningshastighed
+      description: Zigbee2MQTT brightness_move-værdi. Højere værdi giver hurtigere dæmpning.
+      default: 40
+      selector:
+        number:
+          min: 1
+          max: 254
+          step: 1
+
+mode: parallel
+max: 10
+max_exceeded: silent
+
+variables:
+  left_device: !input left_light_device
+  right_device: !input right_light_device
+  left_one_touch_enabled: !input left_one_touch
+  right_one_touch_enabled: !input right_one_touch
+  brightness_on: !input turn_on_brightness
+  dim_speed: !input dimming_speed
+
+  left_topic: >-
+    {{ 'zigbee2mqtt/' ~ device_attr(left_device, 'name') ~ '/set' }}
+  right_topic: >-
+    {{ 'zigbee2mqtt/' ~ device_attr(right_device, 'name') ~ '/set' }}
+
+  left_light_entity: >-
+    {{ device_entities(left_device) | select('match', '^light\\.') | list | first | default('') }}
+  right_light_entity: >-
+    {{ device_entities(right_device) | select('match', '^light\\.') | list | first | default('') }}
+
+triggers:
+  # Venstre knap (Wiser bottom)
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: on_bottom
+    id: left_on
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: off_bottom
+    id: left_off
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_up_bottom
+    id: left_dim_up
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_down_bottom
+    id: left_dim_down
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_stop_bottom
+    id: left_stop
+
+  # Højre knap (Wiser top)
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: on_top
+    id: right_on
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: off_top
+    id: right_off
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_up_top
+    id: right_dim_up
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_down_top
+    id: right_dim_down
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_stop_top
+    id: right_stop
+
+actions:
+  - choose:
+      # Venstre knap: One Touch lytter til lampens faktiske status.
+      - conditions:
+          - condition: trigger
+            id:
+              - left_on
+              - left_off
+          - condition: template
+            value_template: "{{ left_one_touch_enabled }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ left_light_entity != '' and is_state(left_light_entity, 'on') }}
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ left_topic }}"
+                      payload: '{"state":"OFF"}'
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ left_topic }}"
+                  payload: >-
+                    {{ {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int} | to_json }}
+
+      # Venstre knap: almindelig tænd/sluk, når One Touch er slået fra.
+      - conditions:
+          - condition: trigger
+            id: left_on
+          - condition: template
+            value_template: "{{ not left_one_touch_enabled }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ left_topic }}"
+              payload: >-
+                {{ {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int} | to_json }}
+      - conditions:
+          - condition: trigger
+            id: left_off
+          - condition: template
+            value_template: "{{ not left_one_touch_enabled }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ left_topic }}"
+              payload: '{"state":"OFF"}'
+      - conditions:
+          - condition: trigger
+            id: left_dim_up
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ left_topic }}"
+              payload: "{{ {'brightness_move': dim_speed | int} | to_json }}"
+      - conditions:
+          - condition: trigger
+            id: left_dim_down
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ left_topic }}"
+              payload: "{{ {'brightness_move': 0 - (dim_speed | int)} | to_json }}"
+      - conditions:
+          - condition: trigger
+            id: left_stop
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ left_topic }}"
+              payload: '{"brightness_move":0}'
+
+      # Højre knap: One Touch lytter til lampens faktiske status.
+      - conditions:
+          - condition: trigger
+            id:
+              - right_on
+              - right_off
+          - condition: template
+            value_template: "{{ right_one_touch_enabled }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ right_light_entity != '' and is_state(right_light_entity, 'on') }}
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ right_topic }}"
+                      payload: '{"state":"OFF"}'
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ right_topic }}"
+                  payload: >-
+                    {{ {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int} | to_json }}
+
+      # Højre knap: almindelig tænd/sluk, når One Touch er slået fra.
+      - conditions:
+          - condition: trigger
+            id: right_on
+          - condition: template
+            value_template: "{{ not right_one_touch_enabled }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ right_topic }}"
+              payload: >-
+                {{ {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int} | to_json }}
+      - conditions:
+          - condition: trigger
+            id: right_off
+          - condition: template
+            value_template: "{{ not right_one_touch_enabled }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ right_topic }}"
+              payload: '{"state":"OFF"}'
+      - conditions:
+          - condition: trigger
+            id: right_dim_up
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ right_topic }}"
+              payload: "{{ {'brightness_move': dim_speed | int} | to_json }}"
+      - conditions:
+          - condition: trigger
+            id: right_dim_down
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ right_topic }}"
+              payload: "{{ {'brightness_move': 0 - (dim_speed | int)} | to_json }}"
+      - conditions:
+          - condition: trigger
+            id: right_stop
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ right_topic }}"
+              payload: '{"brightness_move":0}'
