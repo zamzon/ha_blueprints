@@ -1,5 +1,5 @@
 blueprint:
-  name: Wiser – 4 knapper med One Touch og skiftende dæmpning
+  name: Wiser – 4 knapper med One Touch eller tænd/op & ned/sluk
   description: >
     Konfigurer øverste og nederste række uafhængigt.
     One Touch FRA: Begge knapper styrer udelukkende rækkens fælles lampe.
