@@ -1,34 +1,24 @@
 blueprint:
   name: Schneider Wiser – 2 knapper med One Touch
   description: >-
-    Styr to lys med en Schneider Wiser-kontakt via Home Assistants enhedsudløsere.
-    Vælg selve Wiser-enheden og lys-entiteterne – du skal ikke indtaste MQTT-topics.
-    Kort tryk tænder/slukker, og langt tryk dæmper gradvist, indtil knappen slippes.
+    Vælg en Zigbee2MQTT Wiser-enhed og to lys-entiteter.
+    Kort tryk på hver knap skifter lyset mellem tændt og slukket.
+    Langt tryk dæmper op eller ned, og slip stopper dæmpningen.
   domain: automation
   input:
     wiser_device:
       name: Schneider Wiser-enhed
-      description: Vælg Wiser-kontakten, der er parret via Zigbee2MQTT.
+      description: Vælg Wiser-kontakten fra Zigbee2MQTT.
       selector:
         device:
           integration: mqtt
 
-    bottom_enabled:
-      name: Aktivér nederste knap
-      default: true
-      selector:
-        boolean:
     bottom_light:
       name: Lys til nederste knap
       selector:
         entity:
           domain: light
 
-    top_enabled:
-      name: Aktivér øverste knap
-      default: true
-      selector:
-        boolean:
     top_light:
       name: Lys til øverste knap
       selector:
@@ -43,24 +33,22 @@ blueprint:
           min: 1
           max: 100
           step: 1
-          unit_of_measurement: '%'
+          unit_of_measurement: "%"
           mode: slider
 
     dimming_step:
       name: Dæmpning pr. trin
-      description: Hvor meget lysstyrken ændres for hvert trin under langt tryk.
       default: 5
       selector:
         number:
           min: 1
           max: 20
           step: 1
-          unit_of_measurement: '%'
+          unit_of_measurement: "%"
           mode: slider
 
     dimming_interval:
       name: Hastighed på dæmpning
-      description: Kortere interval giver hurtigere dæmpning.
       default: 0.25
       selector:
         number:
@@ -74,8 +62,6 @@ mode: restart
 max_exceeded: silent
 
 variables:
-  bottom_enabled: !input bottom_enabled
-  top_enabled: !input top_enabled
   turn_on_brightness: !input turn_on_brightness
   dimming_step: !input dimming_step
   dimming_interval: !input dimming_interval
@@ -86,11 +72,25 @@ triggers:
     device_id: !input wiser_device
     type: action
     subtype: on_bottom
-    id: bottom_on
+    id: bottom_short
   - trigger: device
     domain: mqtt
     device_id: !input wiser_device
     type: action
     subtype: off_bottom
-    id: bottom_off
+    id: bottom_short_off
   - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_down_bottom
+    id: bottom_dim_down
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_up_bottom
+    id: bottom_dim_up
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
