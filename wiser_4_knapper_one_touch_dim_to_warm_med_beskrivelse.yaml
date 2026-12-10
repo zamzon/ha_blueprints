@@ -1,0 +1,584 @@
+blueprint:
+  name: Wiser – 4 knapper med One Touch og skiftende dæmpning
+  description: >
+    Styr en Schneider Wiser 2-knaps kontakt med fire logiske knapper via
+    Zigbee2MQTT. Øverste og nederste række konfigureres uafhængigt af hinanden.
+
+    FUNKTION
+    One Touch FRA:
+    Begge knapper i rækken styrer den samme lampe. Venstre knap tænder med
+    det valgte startniveau og kan dæmpe op. Højre knap slukker lampen og kan
+    dæmpe ned. Der sendes ikke kommandoer til separate venstre/højre-lamper.
+
+    One Touch TIL:
+    Venstre og højre knap styrer hver sin lampe. Et kort tryk tænder/slukker
+    den tilhørende lampe. Et langt tryk starter dæmpning, og når knappen
+    slippes, stoppes dæmpningen.
+
+    DIM-TO-WARM
+    Under dæmpning ændres farvetemperaturen løbende mellem de valgte
+    yderpunkter. Koldeste farvetemperatur angives i Kelvin (højere Kelvin
+    giver koldere/hvidere lys), og varmeste farvetemperatur angives i Kelvin
+    (lavere Kelvin giver varmere/gulere lys). Farvetemperaturbevægelsen
+    stopper, når dæmpningen stopper. Funktionen kræver lamper, som understøtter
+    justerbar farvetemperatur via Zigbee2MQTT.
+
+    STARTNIVEAU
+    Vælg enten at genoptage lampens seneste lysstyrke eller at tænde med et
+    fast lysstyrkeniveau.
+
+    OPSÆTNING
+    Vælg Wiser-kontakten og de relevante Zigbee2MQTT-lamper i felterne.
+    Lamperne skal være tilføjet via MQTT/Zigbee2MQTT i Home Assistant.
+    Enhedsnavnet i Home Assistant skal svare til lampens friendly_name i
+    Zigbee2MQTT. Udfyld kun de lampefelter, der passer til den valgte
+    One Touch-indstilling for den pågældende række.
+  domain: automation
+
+  input:
+    wiser_device:
+      name: Wiser-kontakt
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    top_one_touch:
+      name: One Touch – øverste række
+      description: Slå til for at styre en separat lampe med hver knap. Slå fra for at bruge én fælles lampe til hele rækken.
+      default: false
+      selector:
+        boolean:
+
+    top_paired_light:
+      name: Øverste række – fælles lampe (One Touch FRA)
+      description: Bruges når One Touch øverst er slået fra.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    top_left_light:
+      name: Øverst venstre – lampe (One Touch TIL)
+      description: Bruges når One Touch øverst er slået til.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    top_right_light:
+      name: Øverst højre – lampe (One Touch TIL)
+      description: Bruges når One Touch øverst er slået til.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    bottom_one_touch:
+      name: One Touch – nederste række
+      description: Slå til for at styre en separat lampe med hver knap. Slå fra for at bruge én fælles lampe til hele rækken.
+      default: false
+      selector:
+        boolean:
+
+    bottom_paired_light:
+      name: Nederste række – fælles lampe (One Touch FRA)
+      description: Bruges når One Touch nederst er slået fra.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    bottom_left_light:
+      name: Nederst venstre – lampe (One Touch TIL)
+      description: Bruges når One Touch nederst er slået til.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    bottom_right_light:
+      name: Nederst højre – lampe (One Touch TIL)
+      description: Bruges når One Touch nederst er slået til.
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+
+    start_brightness_mode:
+      name: Startniveau ved tænding
+      description: Bestemmer lysstyrken, når en slukket lampe tændes. 'Sidste niveau' bruger lampens gemte/aktuelle niveau; 'Fast niveau' bruger indstillingen nedenfor.
+      default: last
+      selector:
+        select:
+          options:
+            - label: Sidste niveau
+              value: last
+            - label: Fast niveau
+              value: fixed
+          mode: dropdown
+
+    turn_on_brightness:
+      name: Fast lysstyrke ved tænding
+      description: Lysstyrke i procent ved tænding. Bruges kun, når Startniveau ved tænding er sat til 'Fast niveau'.
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+
+    dimming_speed:
+      name: Dæmpningshastighed
+      description: Hastigheden for lysstyrke-dæmpning. Højere værdi giver hurtigere dæmpning. Gælder både op og ned.
+      default: 40
+      selector:
+        number:
+          min: 1
+          max: 254
+          step: 1
+
+    coolest_color_temp:
+      name: Koldeste farvetemperatur
+      description: Den koldeste/hvideste ende af farveskiftet. Angives i Kelvin; højere tal giver koldere lys. Farvetemperaturen bevæger sig mod denne grænse ved dæmpning op.
+      default: 4000
+      selector:
+        number:
+          min: 2700
+          max: 6500
+          step: 100
+          unit_of_measurement: K
+
+    warmest_color_temp:
+      name: Varmeste farvetemperatur
+      description: Den varmeste/guleste ende af farveskiftet. Angives i Kelvin; lavere tal giver varmere lys. Farvetemperaturen bevæger sig mod denne grænse ved dæmpning ned.
+      default: 2200
+      selector:
+        number:
+          min: 1800
+          max: 3000
+          step: 100
+          unit_of_measurement: K
+
+mode: parallel
+max: 10
+max_exceeded: silent
+
+variables:
+  top_is_one_touch: !input top_one_touch
+  bottom_is_one_touch: !input bottom_one_touch
+  brightness_on: !input turn_on_brightness
+  start_mode: !input start_brightness_mode
+  dim_speed: !input dimming_speed
+  coolest_kelvin: !input coolest_color_temp
+  warmest_kelvin: !input warmest_color_temp
+  coolest_mired: "{{ (1000000 / (coolest_kelvin | float)) | round(0) | int }}"
+  warmest_mired: "{{ (1000000 / (warmest_kelvin | float)) | round(0) | int }}"
+  color_temp_rate: 30
+
+  top_pair_device: !input top_paired_light
+  top_left_device: !input top_left_light
+  top_right_device: !input top_right_light
+  bottom_pair_device: !input bottom_paired_light
+  bottom_left_device: !input bottom_left_light
+  bottom_right_device: !input bottom_right_light
+
+  top_pair_topic: "{{ 'zigbee2mqtt/' ~ device_attr(top_pair_device, 'name') ~ '/set' }}"
+  top_left_topic: "{{ 'zigbee2mqtt/' ~ device_attr(top_left_device, 'name') ~ '/set' }}"
+  top_right_topic: "{{ 'zigbee2mqtt/' ~ device_attr(top_right_device, 'name') ~ '/set' }}"
+  bottom_pair_topic: "{{ 'zigbee2mqtt/' ~ device_attr(bottom_pair_device, 'name') ~ '/set' }}"
+  bottom_left_topic: "{{ 'zigbee2mqtt/' ~ device_attr(bottom_left_device, 'name') ~ '/set' }}"
+  bottom_right_topic: "{{ 'zigbee2mqtt/' ~ device_attr(bottom_right_device, 'name') ~ '/set' }}"
+
+  top_pair_entity: "{{ device_entities(top_pair_device) | select('match', '^light\\.') | list | first | default('') }}"
+  top_left_entity: "{{ device_entities(top_left_device) | select('match', '^light\\.') | list | first | default('') }}"
+  top_right_entity: "{{ device_entities(top_right_device) | select('match', '^light\\.') | list | first | default('') }}"
+  bottom_pair_entity: "{{ device_entities(bottom_pair_device) | select('match', '^light\\.') | list | first | default('') }}"
+  bottom_left_entity: "{{ device_entities(bottom_left_device) | select('match', '^light\\.') | list | first | default('') }}"
+  bottom_right_entity: "{{ device_entities(bottom_right_device) | select('match', '^light\\.') | list | first | default('') }}"
+
+triggers:
+  # Øverste række: venstre/kort tænd, højre/kort sluk, dim op/ned og slip
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: on_top
+    id: top_left_press
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: off_top
+    id: top_right_press
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_up_top
+    id: top_left_dim
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_down_top
+    id: top_right_dim
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_stop_top
+    id: top_stop
+
+  # Nederste række
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: on_bottom
+    id: bottom_left_press
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: off_bottom
+    id: bottom_right_press
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_up_bottom
+    id: bottom_left_dim
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_move_down_bottom
+    id: bottom_right_dim
+  - trigger: device
+    domain: mqtt
+    device_id: !input wiser_device
+    type: action
+    subtype: brightness_stop_bottom
+    id: bottom_stop
+
+actions:
+  - choose:
+      # TOP: One Touch FRA - samme lampe på hele rækken
+      - conditions:
+          - condition: trigger
+            id: top_left_press
+          - condition: template
+            value_template: "{{ not top_is_one_touch }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ top_pair_topic }}"
+              payload: >-
+                {{ ({'state':'ON'} if start_mode == 'last' else {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int}) | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: top_right_press
+          - condition: template
+            value_template: "{{ not top_is_one_touch }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ top_pair_topic }}"
+              payload: '{"state":"OFF"}'
+
+      # TOP: One Touch TIL - venstre og højre har hver sin lampe og status-toggle
+      - conditions:
+          - condition: trigger
+            id: top_left_press
+          - condition: template
+            value_template: "{{ top_is_one_touch }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ top_left_entity != '' and is_state(top_left_entity, 'on') }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ top_left_topic }}"
+                      payload: '{"state":"OFF"}'
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_left_topic }}"
+                  payload: >-
+                    {{ ({'state':'ON'} if start_mode == 'last' else {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int}) | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: top_right_press
+          - condition: template
+            value_template: "{{ top_is_one_touch }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ top_right_entity != '' and is_state(top_right_entity, 'on') }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ top_right_topic }}"
+                      payload: '{"state":"OFF"}'
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_right_topic }}"
+                  payload: >-
+                    {{ ({'state':'ON'} if start_mode == 'last' else {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int}) | to_json }}
+
+      # TOP dim op/ned - fælles lampe eller hver sin afhængigt af One Touch
+      - conditions:
+          - condition: trigger
+            id: top_left_dim
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ top_is_one_touch }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ top_left_topic }}"
+                      payload: >-
+                        {{ {'brightness_move': (dim_speed | int) if (state_attr(top_left_entity, 'brightness') | int(0)) < 128 else (0 - (dim_speed | int))} | to_json }}
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ top_left_topic }}"
+                      payload: >-
+                        {{ {'color_temp_move': {'rate': (-1 if (state_attr(top_left_entity, 'brightness') | int(0)) < 128 else 1) * (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_pair_topic }}"
+                  payload: "{{ {'brightness_move': dim_speed | int} | to_json }}"
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_pair_topic }}"
+                  payload: >-
+                    {{ {'color_temp_move': {'rate': 0 - (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: top_right_dim
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ top_is_one_touch }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ top_right_topic }}"
+                      payload: >-
+                        {{ {'brightness_move': (dim_speed | int) if (state_attr(top_right_entity, 'brightness') | int(0)) < 128 else (0 - (dim_speed | int))} | to_json }}
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ top_right_topic }}"
+                      payload: >-
+                        {{ {'color_temp_move': {'rate': (-1 if (state_attr(top_right_entity, 'brightness') | int(0)) < 128 else 1) * (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_pair_topic }}"
+                  payload: "{{ {'brightness_move': 0 - (dim_speed | int)} | to_json }}"
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_pair_topic }}"
+                  payload: >-
+                    {{ {'color_temp_move': {'rate': (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: top_stop
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ top_left_topic if top_is_one_touch else top_pair_topic }}"
+              payload: '{"brightness_move":0}'
+          - action: mqtt.publish
+            data:
+              topic: "{{ top_left_topic if top_is_one_touch else top_pair_topic }}"
+              payload: '{"color_temp_move":"stop"}'
+          - if:
+              - condition: template
+                value_template: "{{ top_is_one_touch }}"
+            then:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_right_topic }}"
+                  payload: '{"brightness_move":0}'
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_left_topic }}"
+                  payload: '{"color_temp_move":"stop"}'
+              - action: mqtt.publish
+                data:
+                  topic: "{{ top_right_topic }}"
+                  payload: '{"color_temp_move":"stop"}'
+
+      # BOTTOM: One Touch FRA - samme lampe på hele rækken
+      - conditions:
+          - condition: trigger
+            id: bottom_left_press
+          - condition: template
+            value_template: "{{ not bottom_is_one_touch }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ bottom_pair_topic }}"
+              payload: >-
+                {{ ({'state':'ON'} if start_mode == 'last' else {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int}) | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: bottom_right_press
+          - condition: template
+            value_template: "{{ not bottom_is_one_touch }}"
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ bottom_pair_topic }}"
+              payload: '{"state":"OFF"}'
+
+      # BOTTOM: One Touch TIL - venstre og højre har hver sin lampe og status-toggle
+      - conditions:
+          - condition: trigger
+            id: bottom_left_press
+          - condition: template
+            value_template: "{{ bottom_is_one_touch }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ bottom_left_entity != '' and is_state(bottom_left_entity, 'on') }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ bottom_left_topic }}"
+                      payload: '{"state":"OFF"}'
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_left_topic }}"
+                  payload: >-
+                    {{ ({'state':'ON'} if start_mode == 'last' else {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int}) | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: bottom_right_press
+          - condition: template
+            value_template: "{{ bottom_is_one_touch }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ bottom_right_entity != '' and is_state(bottom_right_entity, 'on') }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ bottom_right_topic }}"
+                      payload: '{"state":"OFF"}'
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_right_topic }}"
+                  payload: >-
+                    {{ ({'state':'ON'} if start_mode == 'last' else {'state':'ON', 'brightness': (brightness_on | int * 254 / 100) | round(0) | int}) | to_json }}
+
+      # BOTTOM dim op/ned
+      - conditions:
+          - condition: trigger
+            id: bottom_left_dim
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ bottom_is_one_touch }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ bottom_left_topic }}"
+                      payload: >-
+                        {{ {'brightness_move': (dim_speed | int) if (state_attr(bottom_left_entity, 'brightness') | int(0)) < 128 else (0 - (dim_speed | int))} | to_json }}
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ bottom_left_topic }}"
+                      payload: >-
+                        {{ {'color_temp_move': {'rate': (-1 if (state_attr(bottom_left_entity, 'brightness') | int(0)) < 128 else 1) * (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_pair_topic }}"
+                  payload: "{{ {'brightness_move': dim_speed | int} | to_json }}"
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_pair_topic }}"
+                  payload: >-
+                    {{ {'color_temp_move': {'rate': 0 - (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: bottom_right_dim
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ bottom_is_one_touch }}"
+                sequence:
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ bottom_right_topic }}"
+                      payload: >-
+                        {{ {'brightness_move': (dim_speed | int) if (state_attr(bottom_right_entity, 'brightness') | int(0)) < 128 else (0 - (dim_speed | int))} | to_json }}
+                  - action: mqtt.publish
+                    data:
+                      topic: "{{ bottom_right_topic }}"
+                      payload: >-
+                        {{ {'color_temp_move': {'rate': (-1 if (state_attr(bottom_right_entity, 'brightness') | int(0)) < 128 else 1) * (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+            default:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_pair_topic }}"
+                  payload: "{{ {'brightness_move': 0 - (dim_speed | int)} | to_json }}"
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_pair_topic }}"
+                  payload: >-
+                    {{ {'color_temp_move': {'rate': (color_temp_rate | int), 'minimum': coolest_mired | int, 'maximum': warmest_mired | int}} | to_json }}
+
+      - conditions:
+          - condition: trigger
+            id: bottom_stop
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ bottom_left_topic if bottom_is_one_touch else bottom_pair_topic }}"
+              payload: '{"brightness_move":0}'
+          - action: mqtt.publish
+            data:
+              topic: "{{ bottom_left_topic if bottom_is_one_touch else bottom_pair_topic }}"
+              payload: '{"color_temp_move":"stop"}'
+          - if:
+              - condition: template
+                value_template: "{{ bottom_is_one_touch }}"
+            then:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_right_topic }}"
+                  payload: '{"brightness_move":0}'
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_left_topic }}"
+                  payload: '{"color_temp_move":"stop"}'
+              - action: mqtt.publish
+                data:
+                  topic: "{{ bottom_right_topic }}"
+                  payload: '{"color_temp_move":"stop"}'
